@@ -839,40 +839,6 @@ lucide-react/dist/esm/lucide-react.mjs:
   <div class="oa-foot">Answered by Claude from the dashboard data. Check important numbers in Sellercloud.</div>
 </section>
 <script>
-// PawCast (outside Claude): the chat talks to Claude through the Supabase function "ask-ops" (tools/supabase_ask_ops/index.ts).
-// Same interface as the Claude page's `sample`: (messages, {tools, onText, signal}) -> {text}. Tools run here, in the page.
-window.__oaBackend = {
-  sample: async (input, opts) => {
-    const sb = window.__pcSB; if(!sb) throw { code:'not_connected', message:'no Supabase settings' };
-    const T = opts.tools || [], tools = T.map(t => ({ name:t.name, description:t.description, input_schema:t.inputSchema || { type:'object', properties:{} } }));
-    let system, msgs = (typeof input === 'string' ? [{ role:'user', content:input }] : input).map(m => ({ role:m.role, content:m.content }));
-    if(msgs.length > 2 && msgs[1].role === 'assistant' && /^Understood\./.test(msgs[1].content)){ system = msgs[0].content; msgs = msgs.slice(2); }
-    let shown = '';
-    for(let round = 0; round < 12; round++){
-      let r;
-      try{ r = await fetch(sb.url + '/functions/v1/ask-ops', { method:'POST', headers:sb.head, body:JSON.stringify({ system, messages:msgs, tools }), signal:opts.signal }); }
-      catch(e){ if(e && e.name === 'AbortError') throw e; throw { code:'not_connected', message:String(e && e.message || e) }; }
-      if(r.status === 404) throw { code:'not_connected', message:'ask-ops not found' };
-      if(r.status === 429) throw { code:'rate_limited', message:'rate limited' };
-      const j = await r.json().catch(() => ({}));
-      if(!r.ok && /ANTHROPIC_API_KEY/.test(JSON.stringify(j))) throw { code:'no_key', message:'API key not set' };
-      if(!r.ok) throw { code:'proxy_error', message:(j.error && (j.error.message || j.error)) || ('HTTP ' + r.status) };
-      const content = j.content || []; msgs.push({ role:'assistant', content });
-      const text = content.filter(c => c.type === 'text').map(c => c.text).join('\n').trim(), uses = content.filter(c => c.type === 'tool_use');
-      if(j.stop_reason !== 'tool_use' || !uses.length) return { text:(shown ? shown + '\n\n' : '') + text, truncated:j.stop_reason === 'max_tokens' };
-      if(text){ shown = (shown ? shown + '\n\n' : '') + text; }
-      if(opts.onText) opts.onText({ text:(shown ? shown + '\n\n' : '') + '_Looking at the data…_', delta:'' });
-      const results = [];
-      for(const u of uses){ const t = T.find(x => x.name === u.name);
-        try{ const out = t ? await t.execute(u.input || {}) : { error:'unknown tool' }; results.push({ type:'tool_result', tool_use_id:u.id, content:JSON.stringify(out).slice(0, 150000) }); }
-        catch(e){ results.push({ type:'tool_result', tool_use_id:u.id, is_error:true, content:String(e && e.message || e) }); } }
-      msgs.push({ role:'user', content:results });
-    }
-    return { text:(shown ? shown + '\n\n' : '') + 'That needed too many steps. Please ask in a narrower way.', truncated:true };
-  },
-  downloads: { save: async ({ filename, data }) => { const blob = data instanceof Blob ? data : new Blob([data]); const u = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return { status:'saved' }; } }
-};
 window.__oaMount = function(getCtx){
   const $ = id => document.getElementById(id);
   const fab = $('oaFab'), panel = $('oaPanel'), log = $('oaLog'), form = $('oaForm'), inp = $('oaIn'), send = $('oaSend');
@@ -936,6 +902,7 @@ window.__oaMount = function(getCtx){
 };
 
 {
+  window.__oaFallbackUrl = 'https://claude.ai/artifact/Y7Sd28wLWGUAQQg5Bws1Fo';   // Lucas 09/12: no API credits — the button opens the Ask J&C Ops chat in Claude (new tab / app)
   window.__oaGate = () => !!window.__pcChatOk && !!document.querySelector('.pc-main');   // only after login, for Lucas / Livia / Charlie
   let ctxP = null;
   const fromFrame = w => { try{ return w && w.__oaCtx ? w.__oaCtx : null; }catch(e){ return null; } };
